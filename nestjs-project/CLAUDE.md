@@ -34,6 +34,9 @@ docker compose exec nestjs-api npm run start:dev
 Services:
 - `nestjs-api` — NestJS API, port `3000`
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `video-worker` — Video processing worker (BullMQ + FFmpeg), no HTTP port
+- `redis` — Redis 7 (BullMQ queue), port `6379`, AOF persistence enabled
+- `minio` — Object storage (S3-compatible), API port `9000`, console port `9001`, bucket `streamtube-videos`
 
 All verification and teardown commands run on the **host machine**:
 
@@ -62,6 +65,8 @@ docker compose down
 npm run start:dev                        # Dev server with hot-reload
 npm run build                            # Compile to dist/
 npm run start:prod                       # Run compiled build
+npm run start:worker:dev                 # Video worker (watch via ts-node)
+npm run start:worker                     # Video worker from compiled build (node dist/worker/main)
 
 npm test                                 # Unit tests
 npm run test:watch                       # Unit tests in watch mode
@@ -141,6 +146,17 @@ Whenever possible, prefer storing only the bare address in `.env` and composing 
 ## Build Assets
 
 `tsc` (and therefore `nest build`) only emits compiled `.ts` files to `dist/`. Any non-TypeScript runtime asset — Handlebars templates (`.hbs`), JSON fixtures, static config files, etc. — must be declared in `nest-cli.json` under `compilerOptions.assets` (with `watchAssets: true` for dev). Without that, the file exists in `src/` but is missing in `dist/` and runtime fails only after build.
+
+## Videos (Phase 03)
+
+Upload and processing lives in `src/videos/`; the worker entrypoint is `src/worker/main.ts` (module `src/worker/worker.module.ts`).
+
+- **Upload flow:** `POST /videos/initiate` → `POST /videos/:id/upload-parts` → `POST /videos/:id/complete-upload`. The file never passes through the API: the client uploads parts directly to MinIO via presigned URLs (multipart, 64 MiB parts, up to 10 GB). Aborting: `POST /videos/:id/abort-upload`.
+- **Processing:** BullMQ queue `video-processing`, job `video.processing` (`{ videoId, storageKey, mimeType }`, `jobId = video-{videoId}`, 3 attempts, exponential backoff). The worker (`VideoProcessingProcessor`) downloads the object, probes it with `ffprobe`, generates a JPEG thumbnail with `ffmpeg` (frame at 10% of duration, 1 s floor), uploads the thumbnail and marks the video `ready` or `error`.
+- **Playback:** `GET /videos/:slug/stream` (public, `ready` only, Range/206) and `GET /videos/:slug/download` (owner only). The API proxies bytes from MinIO — the bucket is never public.
+- **Status lifecycle:** `draft → uploading → processing → ready | error`. Manual retry: `POST /videos/:id/retry` (only from `error`).
+- **Storage:** bucket `streamtube-videos`, keys `videos/{videoId}/original.{ext}` and `videos/{videoId}/thumbnail.jpg`; slug is a random 11-char base62 string, unique column with retry on collision.
+- **Worker isolation:** the BullMQ processor is registered only in `WorkerModule` — never in `VideosModule` — so the API process does not consume jobs.
 
 ## Architecture
 

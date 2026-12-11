@@ -1,0 +1,15 @@
+FROM jrottenberg/ffmpeg:7-alpine
+
+RUN apk add --no-cache nodejs npm
+
+WORKDIR /home/node/app
+
+COPY package.json package-lock.json ./
+
+RUN npm ci --omit=dev
+
+COPY . .
+
+RUN npm run build
+
+CMD ["node", "dist/worker/main"]

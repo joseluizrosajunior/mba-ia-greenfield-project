@@ -23,8 +23,19 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 - **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
 - **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Message Queue** (BullMQ + Redis) → video processing job queue
 - **Email Service** (SMTP) → account confirmation and password recovery
+
+## Videos (Phase 03)
+
+Upload and processing of videos, implemented in `nestjs-project/src/videos/`:
+
+- **Upload:** `POST /videos/initiate` creates the video as a draft and starts a multipart upload in MinIO; the client uploads each part directly to storage via presigned URLs (`POST /videos/:id/upload-parts`), then `POST /videos/:id/complete-upload` completes the multipart and enqueues the `video.processing` job. Files never pass through the API.
+- **Processing:** the `video-worker` service (`src/worker/main.ts`) consumes the `video-processing` BullMQ queue, extracts metadata with `ffprobe` and generates a thumbnail with `ffmpeg`, then marks the video `ready` (or `error`, with `error_message`). Status lifecycle: `draft → uploading → processing → ready | error`. Retry: BullMQ attempts 3 with exponential backoff, plus `POST /videos/:id/retry` for videos in `error` state.
+- **Playback:** `GET /videos/:slug/stream` (public, only `ready` videos) proxies from MinIO with `Range` support (206 Partial Content); `GET /videos/:slug/download` (owner only) downloads with `Content-Disposition: attachment`.
+- **Storage:** bucket `streamtube-videos`; keys `videos/{videoId}/original.{ext}` and `videos/{videoId}/thumbnail.jpg`. URL slug: random 11-character base62, unique column with retry on collision.
+- **Infra:** `minio`, `redis` (AOF) and `video-worker` services in `nestjs-project/compose.yaml`; worker image is `nestjs-project/Dockerfile.worker` (FFmpeg + Node).
+- **Validation without Docker:** integration/e2e suites need PostgreSQL, Redis and MinIO via Compose. Where Docker is unavailable, run the unit suite (`npx jest src/videos --testPathIgnorePatterns=integration-spec`), `npx tsc --noEmit` and lint on the new files, and record the Docker-only checks as pending in `docs/phases/phase-03-videos/progress.md`.
 
 ## Docker Networking
 
