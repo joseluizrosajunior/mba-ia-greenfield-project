@@ -21,8 +21,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.worker
-    volumes:
-      - .:/home/node/app
     depends_on:
       db:
         condition: service_healthy
