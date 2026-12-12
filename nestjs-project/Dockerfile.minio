@@ -1,0 +1,6 @@
+FROM cgr.dev/chainguard/minio:latest
+
+USER root
+RUN apk add --no-cache curl
+
+ENTRYPOINT ["minio"]
