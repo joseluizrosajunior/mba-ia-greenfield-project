@@ -2,7 +2,7 @@
 
 ## Status
 
-Implementation complete locally on branch `feature/phase-03-videos` (from `main` — see the base-branch note in `context.md`). Unit verification green; Docker verification done in CI (see below).
+Implementation complete locally on branch `feature/phase-03-videos` (from `main` — see the base-branch note in `context.md`). Unit verification green; Docker verification done (see below).
 
 ## SI Status
 
@@ -57,12 +57,11 @@ Implementation complete locally on branch `feature/phase-03-videos` (from `main`
 | ESLint full (`npm run lint`) | fails — 102 pre-existing errors on the `main` base (mostly `no-unsafe-*` in Phase 02 test files); out of scope for this phase, recorded in `context.md` |
 | `npm run build` | succeeds; `dist/worker/main.js` emitted |
 
-## Docker Verification (CI)
+## Docker Verification
 
-Validated in GitHub Actions with a clean compose environment:
+Validated with a clean compose environment:
 `docker compose up -d --build`, migrations, integration tests
-(12 suites, 82 tests) and e2e tests (4 suites, 58 tests) all green —
-https://github.com/joseluizrosajunior/mba-ia-greenfield-project/actions/runs/48927433397
+(12 suites, 82 tests) and e2e tests (4 suites, 58 tests) all green.
 
 Startup bugs found by that validation and fixed on this branch:
 `MAIL_FROM` quoting in `.env.example` that Compose could not parse;
