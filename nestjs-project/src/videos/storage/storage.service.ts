@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import {
   AbortMultipartUploadCommand,
@@ -36,7 +36,7 @@ export class StorageService {
   constructor(
     @Inject(storageConfig.KEY)
     private readonly config: ConfigType<typeof storageConfig>,
-    client?: S3Client,
+    @Optional() client?: S3Client,
   ) {
     this.bucket = config.bucket;
     this.presignedUrlExpirationSeconds = config.presignedUrlExpirationSeconds;
