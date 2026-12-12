@@ -2,7 +2,7 @@
 
 ## Status
 
-Implementation complete locally on branch `feature/phase-03-videos` (from `main` — see the base-branch note in `context.md`). Unit verification green; Docker-dependent verification pending (see below).
+Implementation complete locally on branch `feature/phase-03-videos` (from `main` — see the base-branch note in `context.md`). Unit verification green; Docker verification done in CI (see below).
 
 ## SI Status
 
@@ -57,11 +57,27 @@ Implementation complete locally on branch `feature/phase-03-videos` (from `main`
 | ESLint full (`npm run lint`) | fails — 102 pre-existing errors on the `main` base (mostly `no-unsafe-*` in Phase 02 test files); out of scope for this phase, recorded in `context.md` |
 | `npm run build` | succeeds; `dist/worker/main.js` emitted |
 
-## Pending — Docker Required (run on a machine with Docker)
+## Docker Verification (CI)
 
-1. `cd nestjs-project && docker compose up -d` — confirm `minio`, `redis` and `video-worker` healthy alongside `nestjs-api`, `db`, `mailpit`.
-2. `docker compose exec nestjs-api npm run migration:run` — confirm the `videos` table is created.
-3. `docker compose exec nestjs-api npm run test:integration -- --runInBand` — entity and migration specs.
-4. `docker compose exec nestjs-api npm run test:e2e` — full upload → processing → stream flow.
-5. Manual smoke test: upload a real MP4 via the presigned multipart flow, confirm the worker marks it `ready` with duration/thumbnail, then `GET /videos/:slug/stream` with `Range` returns 206.
-6. `docker compose exec nestjs-api npm run lint` — confirm only the pre-existing 102 errors remain (no new ones from this phase).
+Validated in GitHub Actions with a clean compose environment:
+`docker compose up -d --build`, migrations, integration tests
+(12 suites, 82 tests) and e2e tests (4 suites, 58 tests) all green —
+https://github.com/joseluizrosajunior/mba-ia-greenfield-project/actions/runs/48927433397
+
+Startup bugs found by that validation and fixed on this branch:
+`MAIL_FROM` quoting in `.env.example` that Compose could not parse;
+the official `minio/minio` image no longer being publicly available
+(replaced by the Chainguard image with a minimal `Dockerfile.minio`
+adding `curl` for the healthcheck); the worker image installing only
+production dependencies before building (`nest: not found`) and its
+bind mount hiding the compiled `dist/`; the `StorageService` S3 client
+parameter missing `@Optional()`, which kept the API from booting; the
+migrations spec not covering the videos table/enum types; and the
+storage bucket never being created on a clean MinIO (the service now
+ensures it on startup).
+
+Still manual: smoke test with a real MP4 through the presigned
+multipart flow confirming the worker marks it `ready` with
+duration/thumbnail and `GET /videos/:slug/stream` with `Range`
+returns 206; full lint count check against the 102 pre-existing
+errors.
